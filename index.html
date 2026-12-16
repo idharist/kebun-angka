@@ -14,7 +14,7 @@
   <script type="module">
     // State management
     const state = {
-      screen: 'menu', // menu, kebun-angka, pulau-kata, pasar-bentuk, album
+      screen: 'menu',
       stars: { kebun: 0, kata: 0, bentuk: 0 },
       currentGame: null
     };
@@ -117,6 +117,20 @@
       `;
     }
 
+    // Render placeholder games
+    function renderGameStub(gameTitle, gameIcon) {
+      return `
+        <div class="game-screen">
+          <button class="btn-back" onclick="backToMenu()">← Kembali</button>
+          <div class="stub-content">
+            <div style="font-size: 4rem; margin-bottom: 20px;">${gameIcon}</div>
+            <h2>${gameTitle}</h2>
+            <p class="loading">Game ini sedang dikembangkan. Kembali ke menu untuk mencoba game lainnya.</p>
+          </div>
+        </div>
+      `;
+    }
+
     // Global functions
     window.selectGame = function(game) {
       state.screen = game;
@@ -138,16 +152,40 @@
       } else if (state.screen === 'kebun') {
         app.innerHTML = '<div class="game-screen"><button class="btn-back" onclick="backToMenu()">← Kembali</button><p class="loading">Memuat Kebun Angka...</p></div>';
         loadKebunAngka();
+      } else if (state.screen === 'kata') {
+        app.innerHTML = renderGameStub('Pulau Kata', '📚');
+      } else if (state.screen === 'bentuk') {
+        app.innerHTML = renderGameStub('Pasar Bentuk', '🎨');
       }
     }
 
     async function loadKebunAngka() {
       try {
-        const { init } = await import('./pkg/kebun_angka.js');
-        await init();
+        // Try dynamic import
+        const module = await import('./pkg/kebun_angka.js');
+        
+        // Check if init function exists
+        if (typeof module.default === 'function') {
+          await module.default();
+        } else if (typeof module.init === 'function') {
+          await module.init();
+        } else if (typeof window.kebun_angka_wasm_init === 'function') {
+          await window.kebun_angka_wasm_init();
+        } else {
+          throw new Error('Init function not found in WASM module');
+        }
       } catch (err) {
         console.error('Error loading Kebun Angka:', err);
-        document.getElementById('app').innerHTML = '<div class="game-screen"><button class="btn-back" onclick="backToMenu()">← Kembali</button><p class="loading">Error memuat game. Pastikan file dibuka lewat server lokal.</p></div>';
+        const app = document.getElementById('app');
+        app.innerHTML = `
+          <div class="game-screen">
+            <button class="btn-back" onclick="backToMenu()">← Kembali</button>
+            <div class="error-box">
+              <p class="loading">⚠️ Error memuat Kebun Angka.</p>
+              <p style="color: #666; font-size: 0.9rem; margin-top: 10px;">Pastikan dibuka lewat server lokal (bukan klik langsung).<br>Atau gunakan link Vercel: <a href="https://flying-iron-30qmnmj.tmp.now" target="_blank">https://flying-iron-30qmnmj.tmp.now</a></p>
+            </div>
+          </div>
+        `;
       }
     }
 
