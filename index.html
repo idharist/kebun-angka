@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kebun Angka - Game Edukasi</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <noscript>Game ini butuh JavaScript untuk menjalankan Rust WebAssembly.</noscript>
+    <p class="loading">Memuat Kebun Angka...</p>
+  </div>
+  <script type="module">
+    import init from './pkg/kebun_angka.js';
+    init().catch(err => {
+      document.getElementById('app').innerHTML =
+        '<p class="loading">Gagal memuat game. Pastikan file dibuka lewat server lokal (bukan klik dua kali langsung).</p>';
+      console.error(err);
+    });
+  </script>
+</body>
+</html>
