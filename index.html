@@ -3,21 +3,157 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Kebun Angka - Game Edukasi</title>
+  <title>Taman Pintar - Game Edukasi Bundle</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <div id="app">
     <noscript>Game ini butuh JavaScript untuk menjalankan Rust WebAssembly.</noscript>
-    <p class="loading">Memuat Kebun Angka...</p>
+    <p class="loading">Memuat Taman Pintar...</p>
   </div>
   <script type="module">
-    import init from './pkg/kebun_angka.js';
-    init().catch(err => {
-      document.getElementById('app').innerHTML =
-        '<p class="loading">Gagal memuat game. Pastikan file dibuka lewat server lokal (bukan klik dua kali langsung).</p>';
-      console.error(err);
-    });
+    // State management
+    const state = {
+      screen: 'menu', // menu, kebun-angka, pulau-kata, pasar-bentuk, album
+      stars: { kebun: 0, kata: 0, bentuk: 0 },
+      currentGame: null
+    };
+
+    // Load persisted progress
+    function loadProgress() {
+      const saved = localStorage.getItem('tamanPintarProgress');
+      if (saved) {
+        try {
+          state.stars = JSON.parse(saved);
+        } catch (e) {
+          console.error('Error loading progress:', e);
+        }
+      }
+    }
+
+    function saveProgress() {
+      localStorage.setItem('tamanPintarProgress', JSON.stringify(state.stars));
+    }
+
+    // Render main menu
+    function renderMenu() {
+      const totalStars = state.stars.kebun + state.stars.kata + state.stars.bentuk;
+      return `
+        <div class="menu-screen">
+          <div class="menu-header">
+            <div class="menu-title-wrap">
+              <div class="menu-icon">🌳</div>
+              <h1 class="menu-title">Taman Pintar</h1>
+              <p class="menu-subtitle">Belajar sambil bermain</p>
+            </div>
+            <div class="stars-badge">${totalStars} ⭐ total</div>
+          </div>
+
+          <div class="games-grid">
+            <div class="game-card" onclick="selectGame('kebun')">
+              <div class="card-icon">🍎</div>
+              <h3>Kebun Angka</h3>
+              <p class="card-desc">Hitung & panen buah</p>
+              <div class="card-progress">
+                <div class="progress-bar">
+                  <div class="progress-fill" style="width: ${(state.stars.kebun / 10) * 100}%"></div>
+                </div>
+                <span>${state.stars.kebun}/10 ⭐</span>
+              </div>
+            </div>
+
+            <div class="game-card" onclick="selectGame('kata')">
+              <div class="card-icon">📚</div>
+              <h3>Pulau Kata</h3>
+              <p class="card-desc">Cocokkan gambar & kata</p>
+              <div class="card-progress">
+                <div class="progress-bar">
+                  <div class="progress-fill" style="width: ${(state.stars.kata / 10) * 100}%"></div>
+                </div>
+                <span>${state.stars.kata}/10 ⭐</span>
+              </div>
+            </div>
+
+            <div class="game-card" onclick="selectGame('bentuk')">
+              <div class="card-icon">🎨</div>
+              <h3>Pasar Bentuk</h3>
+              <p class="card-desc">Kelompokkan & hitung</p>
+              <div class="card-progress">
+                <div class="progress-bar">
+                  <div class="progress-fill" style="width: ${(state.stars.bentuk / 10) * 100}%"></div>
+                </div>
+                <span>${state.stars.bentuk}/10 ⭐</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="album-hint" onclick="selectGame('album')">
+            🏆 Lihat Album Kebun Ku (${totalStars}/30 selesai)
+          </div>
+        </div>
+      `;
+    }
+
+    // Render album
+    function renderAlbum() {
+      const totalStars = state.stars.kebun + state.stars.kata + state.stars.bentuk;
+      return `
+        <div class="album-screen">
+          <button class="btn-back" onclick="backToMenu()">← Kembali</button>
+          <h2>🌳 Album Kebun Ku</h2>
+          <div class="album-stats">
+            <div class="stat-item"><span>🍎 Kebun Angka</span> <strong>${state.stars.kebun}/10</strong></div>
+            <div class="stat-item"><span>📚 Pulau Kata</span> <strong>${state.stars.kata}/10</strong></div>
+            <div class="stat-item"><span>🎨 Pasar Bentuk</span> <strong>${state.stars.bentuk}/10</strong></div>
+          </div>
+          <div class="overall-progress">
+            <div class="progress-bar-large">
+              <div class="progress-fill" style="width: ${(totalStars / 30) * 100}%"></div>
+            </div>
+            <p class="progress-text">${totalStars} / 30 bintang terkumpul</p>
+          </div>
+          ${totalStars === 30 ? '<div class="achievement">🏅 Semua games selesai! Kamu mahir!</div>' : ''}
+        </div>
+      `;
+    }
+
+    // Global functions
+    window.selectGame = function(game) {
+      state.screen = game;
+      state.currentGame = game;
+      render();
+    };
+
+    window.backToMenu = function() {
+      state.screen = 'menu';
+      render();
+    };
+
+    function render() {
+      const app = document.getElementById('app');
+      if (state.screen === 'menu') {
+        app.innerHTML = renderMenu();
+      } else if (state.screen === 'album') {
+        app.innerHTML = renderAlbum();
+      } else if (state.screen === 'kebun') {
+        app.innerHTML = '<div class="game-screen"><button class="btn-back" onclick="backToMenu()">← Kembali</button><p class="loading">Memuat Kebun Angka...</p></div>';
+        loadKebunAngka();
+      }
+    }
+
+    async function loadKebunAngka() {
+      try {
+        const { init } = await import('./pkg/kebun_angka.js');
+        await init();
+      } catch (err) {
+        console.error('Error loading Kebun Angka:', err);
+        document.getElementById('app').innerHTML = '<div class="game-screen"><button class="btn-back" onclick="backToMenu()">← Kembali</button><p class="loading">Error memuat game. Pastikan file dibuka lewat server lokal.</p></div>';
+      }
+    }
+
+    // Init
+    loadProgress();
+    render();
   </script>
 </body>
 </html>
