@@ -3,192 +3,267 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Taman Pintar - Game Edukasi Bundle</title>
+  <title>Taman Pintar</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="app">
-    <noscript>Game ini butuh JavaScript untuk menjalankan Rust WebAssembly.</noscript>
-    <p class="loading">Memuat Taman Pintar...</p>
-  </div>
+  <div id="app"></div>
   <script type="module">
-    // State management
     const state = {
       screen: 'menu',
       stars: { kebun: 0, kata: 0, bentuk: 0 },
-      wasmLoaded: false,
-      wasmError: null
+      currentRound: 1
     };
-
-    // Load persisted progress
-    function loadProgress() {
-      const saved = localStorage.getItem('tamanPintarProgress');
-      if (saved) {
-        try {
-          state.stars = JSON.parse(saved);
-        } catch (e) {
-          console.error('Error loading progress:', e);
-        }
-      }
-    }
 
     function saveProgress() {
       localStorage.setItem('tamanPintarProgress', JSON.stringify(state.stars));
     }
 
-    // Render main menu
-    function renderMenu() {
-      const totalStars = state.stars.kebun + state.stars.kata + state.stars.bentuk;
-      return `
-        <div class="menu-screen">
-          <div class="menu-header">
-            <div class="menu-title-wrap">
-              <div class="menu-icon">🌳</div>
-              <h1 class="menu-title">Taman Pintar</h1>
-              <p class="menu-subtitle">Belajar sambil bermain</p>
-            </div>
-            <div class="stars-badge">${totalStars} ⭐ total</div>
-          </div>
+    function loadProgress() {
+      const saved = localStorage.getItem('tamanPintarProgress');
+      if (saved) try { state.stars = JSON.parse(saved); } catch (e) {}
+    }
 
-          <div class="games-grid">
-            <div class="game-card" onclick="selectGame('kebun')">
-              <div class="card-icon">🍎</div>
-              <h3>Kebun Angka</h3>
-              <p class="card-desc">Hitung & panen buah</p>
-              <div class="card-progress">
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width: ${(state.stars.kebun / 10) * 100}%"></div>
-                </div>
-                <span>${state.stars.kebun}/10 ⭐</span>
+    // ===== KEBUN ANGKA GAME =====
+    class KebunAngkaGame {
+      constructor() {
+        this.round = 1;
+        this.fruits = ['🍎', '🍊', '🍌', '🍉', '🍓'];
+        this.generateRound();
+      }
+      
+      generateRound() {
+        this.num1 = Math.floor(Math.random() * 5) + 1;
+        this.num2 = Math.floor(Math.random() * 5) + 1;
+        this.operation = Math.random() > 0.5 ? '+' : '-';
+        if (this.operation === '-' && this.num1 < this.num2) {
+          [this.num1, this.num2] = [this.num2, this.num1];
+        }
+        this.answer = this.operation === '+' ? this.num1 + this.num2 : this.num1 - this.num2;
+        this.options = [this.answer];
+        while (this.options.length < 4) {
+          const opt = Math.floor(Math.random() * 10) + 1;
+          if (!this.options.includes(opt)) this.options.push(opt);
+        }
+        this.options.sort(() => Math.random() - 0.5);
+      }
+
+      render() {
+        return `
+          <div class="game-screen">
+            <button class="btn-back" onclick="window.app.backToMenu()">← Kembali</button>
+            <h2>🍎 Kebun Angka - Ronde ${this.round}/5</h2>
+            <div class="game-content">
+              <p class="question">${this.num1} ${this.operation} ${this.num2} = ?</p>
+              <p class="hint">Kumpulkan ${this.answer} buah!</p>
+              <div class="fruits-display">
+                ${'🍎'.repeat(this.answer)}
               </div>
-            </div>
-
-            <div class="game-card" onclick="selectGame('kata')">
-              <div class="card-icon">📚</div>
-              <h3>Pulau Kata</h3>
-              <p class="card-desc">Cocokkan gambar & kata</p>
-              <div class="card-progress">
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width: ${(state.stars.kata / 10) * 100}%"></div>
-                </div>
-                <span>${state.stars.kata}/10 ⭐</span>
-              </div>
-            </div>
-
-            <div class="game-card" onclick="selectGame('bentuk')">
-              <div class="card-icon">🎨</div>
-              <h3>Pasar Bentuk</h3>
-              <p class="card-desc">Kelompokkan & hitung</p>
-              <div class="card-progress">
-                <div class="progress-bar">
-                  <div class="progress-fill" style="width: ${(state.stars.bentuk / 10) * 100}%"></div>
-                </div>
-                <span>${state.stars.bentuk}/10 ⭐</span>
+              <div class="options-grid">
+                ${this.options.map((opt, i) => `
+                  <button class="option-btn" onclick="window.app.checkKebunAnswer(${opt})">Jawab ${opt}</button>
+                `).join('')}
               </div>
             </div>
           </div>
-
-          <div class="album-hint" onclick="selectGame('album')">
-            🏆 Lihat Album Kebun Ku (${totalStars}/30 selesai)
-          </div>
-        </div>
-      `;
-    }
-
-    // Render album
-    function renderAlbum() {
-      const totalStars = state.stars.kebun + state.stars.kata + state.stars.bentuk;
-      return `
-        <div class="album-screen">
-          <button class="btn-back" onclick="backToMenu()">← Kembali</button>
-          <h2>🌳 Album Kebun Ku</h2>
-          <div class="album-stats">
-            <div class="stat-item"><span>🍎 Kebun Angka</span> <strong>${state.stars.kebun}/10</strong></div>
-            <div class="stat-item"><span>📚 Pulau Kata</span> <strong>${state.stars.kata}/10</strong></div>
-            <div class="stat-item"><span>🎨 Pasar Bentuk</span> <strong>${state.stars.bentuk}/10</strong></div>
-          </div>
-          <div class="overall-progress">
-            <div class="progress-bar-large">
-              <div class="progress-fill" style="width: ${(totalStars / 30) * 100}%"></div>
-            </div>
-            <p class="progress-text">${totalStars} / 30 bintang terkumpul</p>
-          </div>
-          ${totalStars === 30 ? '<div class="achievement">🏅 Semua games selesai! Kamu mahir!</div>' : ''}
-        </div>
-      `;
-    }
-
-    // Render placeholder games
-    function renderGameStub(gameTitle, gameIcon) {
-      return `
-        <div class="game-screen">
-          <button class="btn-back" onclick="backToMenu()">← Kembali</button>
-          <div class="stub-content">
-            <div style="font-size: 4rem; margin-bottom: 20px;">${gameIcon}</div>
-            <h2>${gameTitle}</h2>
-            <p class="loading">Game ini sedang dikembangkan. Kembali ke menu untuk mencoba game lainnya.</p>
-          </div>
-        </div>
-      `;
-    }
-
-    // Global functions
-    window.selectGame = function(game) {
-      state.screen = game;
-      render();
-    };
-
-    window.backToMenu = function() {
-      state.screen = 'menu';
-      render();
-    };
-
-    function render() {
-      const app = document.getElementById('app');
-      if (state.screen === 'menu') {
-        app.innerHTML = renderMenu();
-      } else if (state.screen === 'album') {
-        app.innerHTML = renderAlbum();
-      } else if (state.screen === 'kebun') {
-        app.innerHTML = '<div id="kebun-container" class="game-screen"><button class="btn-back" onclick="backToMenu()">← Kembali</button><div id="kebun-game"></div></div>';
-        loadKebunAngkaGame();
-      } else if (state.screen === 'kata') {
-        app.innerHTML = renderGameStub('Pulau Kata', '📚');
-      } else if (state.screen === 'bentuk') {
-        app.innerHTML = renderGameStub('Pasar Bentuk', '🎨');
+        `;
       }
     }
 
-    async function loadKebunAngkaGame() {
-      try {
-        const module = await import('./pkg/kebun_angka.js');
-        if (typeof module.default === 'function') {
-          await module.default();
-        } else if (typeof module.init === 'function') {
-          await module.init();
-        } else if (typeof window.kebun_angka_wasm_init === 'function') {
-          await window.kebun_angka_wasm_init();
-        } else {
-          throw new Error('Init function not found in WASM module');
+    // ===== PULAU KATA GAME =====
+    class PuluKataGame {
+      constructor() {
+        this.round = 1;
+        this.words = [
+          { word: 'AYAM', hint: '🐔 Hewan ternak' },
+          { word: 'MATAHARI', hint: '☀️ Cahaya siang' },
+          { word: 'RUMAH', hint: '🏠 Tempat tinggal' },
+          { word: 'BUKU', hint: '📚 Untuk membaca' },
+          { word: 'SEPATU', hint: '👟 Alas kaki' }
+        ];
+        this.generateRound();
+      }
+
+      generateRound() {
+        const item = this.words[this.round - 1];
+        this.word = item.word;
+        this.hint = item.hint;
+        this.shuffled = this.word.split('').sort(() => Math.random() - 0.5).join('');
+      }
+
+      render() {
+        return `
+          <div class="game-screen">
+            <button class="btn-back" onclick="window.app.backToMenu()">← Kembali</button>
+            <h2>📚 Pulau Kata - Ronde ${this.round}/5</h2>
+            <div class="game-content">
+              <p class="hint" style="font-size: 2rem; margin: 20px 0;">${this.hint}</p>
+              <p class="question">Susun kata:</p>
+              <p class="shuffled">${this.shuffled}</p>
+              <input type="text" id="kata-input" placeholder="Ketik jawaban..." style="font-size: 1.2rem; padding: 10px; width: 80%; max-width: 300px;">
+              <button class="btn-primary" onclick="window.app.checkKataAnswer()">Jawab</button>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // ===== PASAR BENTUK GAME =====
+    class PasarBentukGame {
+      constructor() {
+        this.round = 1;
+        this.generateRound();
+      }
+
+      generateRound() {
+        this.shapes = ['🔴', '🟡', '🟢', '🔵', '🟣', '⭐'];
+        this.targetShape = this.shapes[Math.floor(Math.random() * this.shapes.length)];
+        this.targetCount = Math.floor(Math.random() * 5) + 2;
+      }
+
+      render() {
+        const options = [];
+        for (let i = 1; i <= 5; i++) {
+          options.push(i);
         }
-        state.wasmLoaded = true;
-      } catch (err) {
-        console.error('Error loading Kebun Angka:', err);
-        state.wasmError = err.message;
-        const container = document.getElementById('kebun-game');
-        if (container) {
-          container.innerHTML = `
-            <div class="error-box">
-              <p class="loading">⚠️ Error memuat Kebun Angka.</p>
-              <p style="color: #666; font-size: 0.9rem; margin-top: 10px;">Pastikan dibuka lewat server lokal atau gunakan link Vercel:<br><a href="https://flying-iron-30qmnmj.tmp.now" target="_blank" style="color: #4a9b5d; text-decoration: underline;">https://flying-iron-30qmnmj.tmp.now</a></p>
+        options.sort(() => Math.random() - 0.5);
+
+        return `
+          <div class="game-screen">
+            <button class="btn-back" onclick="window.app.backToMenu()">← Kembali</button>
+            <h2>🎨 Pasar Bentuk - Ronde ${this.round}/5</h2>
+            <div class="game-content">
+              <p class="question">Hitung bentuk ini:</p>
+              <p class="fruits-display">${this.targetShape.repeat(this.targetCount)}</p>
+              <div class="options-grid">
+                ${options.map(opt => `
+                  <button class="option-btn" onclick="window.app.checkBentukAnswer(${opt})">Jawab ${opt}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    }
+
+    // ===== APP =====
+    window.app = {
+      state,
+      kebunGame: null,
+      kataGame: null,
+      bentukGame: null,
+
+      selectGame(game) {
+        state.screen = game;
+        if (game === 'kebun') this.kebunGame = new KebunAngkaGame();
+        else if (game === 'kata') this.kataGame = new PuluKataGame();
+        else if (game === 'bentuk') this.bentukGame = new PasarBentukGame();
+        this.render();
+      },
+
+      backToMenu() {
+        state.screen = 'menu';
+        this.render();
+      },
+
+      checkKebunAnswer(ans) {
+        if (ans === this.kebunGame.answer) {
+          alert('✅ Benar!');
+          state.stars.kebun = Math.min(10, state.stars.kebun + 1);
+          saveProgress();
+          if (this.kebunGame.round < 5) {
+            this.kebunGame.round++;
+            this.kebunGame.generateRound();
+            this.render();
+          } else {
+            alert('🎉 Selesai Kebun Angka! Dapat 1 ⭐');
+            this.backToMenu();
+          }
+        } else {
+          alert('❌ Salah! Coba lagi.');
+        }
+      },
+
+      checkKataAnswer() {
+        const input = document.getElementById('kata-input').value.toUpperCase().trim();
+        if (input === this.kataGame.word) {
+          alert('✅ Benar!');
+          state.stars.kata = Math.min(10, state.stars.kata + 1);
+          saveProgress();
+          if (this.kataGame.round < 5) {
+            this.kataGame.round++;
+            this.kataGame.generateRound();
+            this.render();
+          } else {
+            alert('🎉 Selesai Pulau Kata! Dapat 1 ⭐');
+            this.backToMenu();
+          }
+        } else {
+          alert('❌ Salah! Coba lagi.');
+        }
+      },
+
+      checkBentukAnswer(ans) {
+        if (ans === this.bentukGame.targetCount) {
+          alert('✅ Benar!');
+          state.stars.bentuk = Math.min(10, state.stars.bentuk + 1);
+          saveProgress();
+          if (this.bentukGame.round < 5) {
+            this.bentukGame.round++;
+            this.bentukGame.generateRound();
+            this.render();
+          } else {
+            alert('🎉 Selesai Pasar Bentuk! Dapat 1 ⭐');
+            this.backToMenu();
+          }
+        } else {
+          alert('❌ Salah! Coba lagi.');
+        }
+      },
+
+      render() {
+        const app = document.getElementById('app');
+        const totalStars = state.stars.kebun + state.stars.kata + state.stars.bentuk;
+
+        if (state.screen === 'menu') {
+          app.innerHTML = `
+            <div class="menu-screen">
+              <div class="menu-header">
+                <div class="menu-icon">🌳</div>
+                <h1>Taman Pintar</h1>
+                <p class="stars-badge">${totalStars} ⭐ Total</p>
+              </div>
+              <div class="games-grid">
+                <div class="game-card" onclick="window.app.selectGame('kebun')">
+                  <div class="card-icon">🍎</div>
+                  <h3>Kebun Angka</h3>
+                  <p>${state.stars.kebun}/10 ⭐</p>
+                </div>
+                <div class="game-card" onclick="window.app.selectGame('kata')">
+                  <div class="card-icon">📚</div>
+                  <h3>Pulau Kata</h3>
+                  <p>${state.stars.kata}/10 ⭐</p>
+                </div>
+                <div class="game-card" onclick="window.app.selectGame('bentuk')">
+                  <div class="card-icon">🎨</div>
+                  <h3>Pasar Bentuk</h3>
+                  <p>${state.stars.bentuk}/10 ⭐</p>
+                </div>
+              </div>
             </div>
           `;
+        } else if (state.screen === 'kebun') {
+          app.innerHTML = this.kebunGame.render();
+        } else if (state.screen === 'kata') {
+          app.innerHTML = this.kataGame.render();
+        } else if (state.screen === 'bentuk') {
+          app.innerHTML = this.bentukGame.render();
         }
       }
-    }
+    };
 
     loadProgress();
-    render();
+    window.app.render();
   </script>
 </body>
 </html>
