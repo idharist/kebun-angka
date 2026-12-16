@@ -16,7 +16,8 @@
     const state = {
       screen: 'menu',
       stars: { kebun: 0, kata: 0, bentuk: 0 },
-      currentGame: null
+      wasmLoaded: false,
+      wasmError: null
     };
 
     // Load persisted progress
@@ -134,7 +135,6 @@
     // Global functions
     window.selectGame = function(game) {
       state.screen = game;
-      state.currentGame = game;
       render();
     };
 
@@ -150,8 +150,8 @@
       } else if (state.screen === 'album') {
         app.innerHTML = renderAlbum();
       } else if (state.screen === 'kebun') {
-        app.innerHTML = '<div class="game-screen"><button class="btn-back" onclick="backToMenu()">← Kembali</button><p class="loading">Memuat Kebun Angka...</p></div>';
-        loadKebunAngka();
+        app.innerHTML = '<div id="kebun-container" class="game-screen"><button class="btn-back" onclick="backToMenu()">← Kembali</button><div id="kebun-game"></div></div>';
+        loadKebunAngkaGame();
       } else if (state.screen === 'kata') {
         app.innerHTML = renderGameStub('Pulau Kata', '📚');
       } else if (state.screen === 'bentuk') {
@@ -159,12 +159,9 @@
       }
     }
 
-    async function loadKebunAngka() {
+    async function loadKebunAngkaGame() {
       try {
-        // Try dynamic import
         const module = await import('./pkg/kebun_angka.js');
-        
-        // Check if init function exists
         if (typeof module.default === 'function') {
           await module.default();
         } else if (typeof module.init === 'function') {
@@ -174,22 +171,22 @@
         } else {
           throw new Error('Init function not found in WASM module');
         }
+        state.wasmLoaded = true;
       } catch (err) {
         console.error('Error loading Kebun Angka:', err);
-        const app = document.getElementById('app');
-        app.innerHTML = `
-          <div class="game-screen">
-            <button class="btn-back" onclick="backToMenu()">← Kembali</button>
+        state.wasmError = err.message;
+        const container = document.getElementById('kebun-game');
+        if (container) {
+          container.innerHTML = `
             <div class="error-box">
               <p class="loading">⚠️ Error memuat Kebun Angka.</p>
-              <p style="color: #666; font-size: 0.9rem; margin-top: 10px;">Pastikan dibuka lewat server lokal (bukan klik langsung).<br>Atau gunakan link Vercel: <a href="https://flying-iron-30qmnmj.tmp.now" target="_blank">https://flying-iron-30qmnmj.tmp.now</a></p>
+              <p style="color: #666; font-size: 0.9rem; margin-top: 10px;">Pastikan dibuka lewat server lokal atau gunakan link Vercel:<br><a href="https://flying-iron-30qmnmj.tmp.now" target="_blank" style="color: #4a9b5d; text-decoration: underline;">https://flying-iron-30qmnmj.tmp.now</a></p>
             </div>
-          </div>
-        `;
+          `;
+        }
       }
     }
 
-    // Init
     loadProgress();
     render();
   </script>
